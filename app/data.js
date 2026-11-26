@@ -257,6 +257,8 @@ export function getMonthKey() {
   return monthKey();
 }
 
+export { monthKey };
+
 export function getCategories() {
   return CATEGORIES;
 }

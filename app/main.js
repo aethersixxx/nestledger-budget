@@ -40,6 +40,16 @@ const routes = {
     suffix: ' | RumahKita Budget',
     render: views.goals,
   },
+  '#/insights': {
+    title: 'Insights',
+    suffix: ' | RumahKita Budget',
+    render: views.insights,
+  },
+  '#/bills': {
+    title: 'Bills',
+    suffix: ' | RumahKita Budget',
+    render: views.bills,
+  },
 };
 
 const readRoute = () => {

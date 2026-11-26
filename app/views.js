@@ -7,10 +7,20 @@ import {
   getGoals,
   getReportMonths,
   getReportsData,
+  getState,
   getSummary,
   getUpcomingBills,
   periodLabel,
 } from './data.js';
+
+import { computeInsights, renderInsights } from './insights.js';
+import { computeBills, renderBills } from './bills.js';
+import {
+  svgDonut,
+  svgGroupedBars,
+  svgLine,
+  svgProgressRing,
+} from './charts.js';
 
 const escape = (value) =>
   String(value).replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
@@ -76,30 +86,7 @@ const pageHeader = (eyebrow, title, subtitle) => `
     ${subtitle ? `<p class="page-subtitle">${escape(subtitle)}</p>` : ''}
   </header>`;
 
-const donutChart = (categories, total) => {
-  let offset = 0;
-  const circles = categories
-    .map((category) => {
-      const percent = total > 0 ? (category.amount / total) * 100 : 0;
-      const circle = `<circle cx="60" cy="60" r="42" fill="none" stroke="${escape(
-        category.color,
-      )}" stroke-width="20" pathLength="100" stroke-dasharray="${percent} ${
-        100 - percent
-      }" stroke-dashoffset="${-offset}" transform="rotate(-90 60 60)"><title>${escape(
-        category.label,
-      )} ${formatCurrency(category.amount)}</title></circle>`;
-      offset += percent;
-      return circle;
-    })
-    .join('');
-
-  return `<svg class="donut-chart" viewBox="0 0 120 120" role="img" aria-label="Spending by category">
-    <circle cx="60" cy="60" r="42" fill="none" stroke="#e8eef5" stroke-width="20"></circle>
-    ${circles}
-    <text class="donut-total" x="60" y="56" text-anchor="middle">${formatCurrency(total)}</text>
-    <text class="donut-label" x="60" y="73" text-anchor="middle">spent</text>
-  </svg>`;
-};
+const donutChart = (categories) => svgDonut(categories);
 
 const statCard = (label, value, tone = '') => `
   <article class="stat-card ${tone}">
@@ -109,6 +96,26 @@ const statCard = (label, value, tone = '') => `
 
 const transactionAmount = (transaction) =>
   `${transaction.type === 'expense' ? '−' : '+'}${formatCurrency(transaction.amount)}`;
+
+const monthToDate = (month) => {
+  const [year, monthNumber] = month.split('-').map(Number);
+  return new Date(year, monthNumber - 1, 1);
+};
+
+const dateToMonth = (date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+
+const shiftMonth = (month, offset) => {
+  const date = monthToDate(month);
+  date.setMonth(date.getMonth() + offset);
+  return dateToMonth(date);
+};
+
+const setDocumentTitle = (title) => {
+  if (typeof document !== 'undefined') {
+    document.title = `${title} | RumahKita Budget`;
+  }
+};
 
 export function dashboard() {
   const summary = getSummary();
@@ -172,9 +179,9 @@ export function dashboard() {
         <div><p class="eyebrow">Budget health</p><h2>${escape(health.status)}</h2></div>
         <strong class="health-score">${health.score}</strong>
       </div>
-      <p class="health-detail">${escape(health.totalBudget > 0 ? `${health.usedPercentage}% of the household budget is used.` : 'No budget limits have been set yet.')}</p>
-      <div class="progress large" role="progressbar" aria-label="Budget health score" aria-valuenow="${health.score}" aria-valuemin="0" aria-valuemax="100">
-        <span class="progress-bar health-score-bar ${health.tone === 'negative' ? 'over-budget' : ''}" style="width:${health.score}%"></span>
+      <p class="health-detail">${escape(health.totalBudget > 0 ? `${health.usedPercentage}% of the household budget is used.` : 'No budget limits have been set yet.')} <a class="text-link" href="#/insights">See insights</a></p>
+      <div class="health-score-ring">
+        ${svgProgressRing(health.score, health.status)}
       </div>
     </section>
 
@@ -219,7 +226,7 @@ export function dashboard() {
     <section class="card upcoming-bills-card">
       <div class="card-heading">
         <div><p class="eyebrow">Next payments</p><h2>Upcoming recurring bills</h2></div>
-        <a class="text-link" href="#/budget">Open budget</a>
+        <a class="text-link" href="#/bills">Manage bills</a>
       </div>
       <ul class="bill-list">${billItems}</ul>
     </section>
@@ -396,241 +403,37 @@ export function budget() {
   `;
 }
 
-function reportBars(categories, total) {
-  return categories
-    .map((category) => {
-      const width = total > 0 ? Math.max(2, (category.amount / total) * 100) : 0;
-      return `<div class="report-bar-row">
-        <div class="report-bar-label"><span class="category-dot" style="--dot:${escape(category.color)}"></span>${escape(category.label)}</div>
-        <div class="report-bar-track"><span style="width:${width}%;background:${escape(category.color)}"></span></div>
-        <strong>${escape(formatCurrency(category.amount))}</strong>
-      </div>`;
-    })
-    .join('');
-}
-
-function dailyChart(days) {
-  const width = 720;
-  const height = 250;
-  const pad = 20;
-  const center = 120;
-  const chartBottom = 218;
-  const maxAbs = Math.max(
-    1,
-    ...days.map((day) => Math.abs(day.net)),
-  );
-  const step = days.length > 1 ? (width - pad * 2) / (days.length - 1) : 0;
-  const bars = days
-    .map((day, index) => {
-      const x = pad + index * step;
-      const barWidth = Math.max(3, Math.min(16, step * 0.38));
-      const value = day.net;
-      const heightValue = (Math.abs(value) / maxAbs) * (chartBottom - center);
-      const y = value >= 0 ? center - heightValue : center;
-      const barHeight = Math.max(0, heightValue);
-      const color = value >= 0 ? '#16a34a' : '#dc2626';
-      const roundedValue = Math.round(value * 100) / 100;
-      return `<rect x="${x - barWidth / 2}" y="${y}" width="${barWidth}" height="${barHeight}" rx="3" fill="${color}"><title>Day ${day.day}: ${roundedValue >= 0 ? '+' : ''}${formatCurrency(roundedValue)} net</title></rect>`;
-    })
-    .join('');
-
-  const labelIndexes = new Set([0, Math.floor((days.length - 1) / 2), days.length - 1]);
-  const labels = days
-    .map((day, index) => {
-      if (!labelIndexes.has(index)) return '';
-      const x = pad + index * step;
-      return `<text class="chart-label" x="${x}" y="${height - 6}" text-anchor="middle">${day.day}</text>`;
-    })
-    .join('');
-
-  return `<svg class="daily-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Daily net cashflow">
-    <line x1="${pad}" y1="${center}" x2="${width - pad}" y2="${center}" stroke="#cbd5e1" stroke-width="1"></line>
-    ${bars}
-    ${labels}
-  </svg>`;
-}
-
-const axisCurrencyFormatter = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  notation: 'compact',
-  maximumFractionDigits: 1,
-});
-
 const reportMonthShort = (month) => {
   const [year, monthNumber] = month.split('-').map(Number);
   return new Date(year, monthNumber - 1, 1).toLocaleDateString('en-US', { month: 'short' });
 };
 
 function groupedBarChart(monthSummaries) {
-  const width = 720;
-  const height = 280;
-  const padLeft = 50;
-  const padRight = 18;
-  const chartTop = 26;
-  const chartBottom = 238;
-  const plotWidth = width - padLeft - padRight;
-  const maxAmount = Math.max(
-    1,
-    ...monthSummaries.flatMap((month) => [month.income, month.spent]),
+  return svgGroupedBars(
+    monthSummaries.map((month) => ({
+      label: reportMonthShort(month.month),
+      income: month.income,
+      expense: month.spent,
+    })),
   );
-  const groupCount = monthSummaries.length || 1;
-  const groupWidth = plotWidth / groupCount;
-  const barWidth = Math.max(7, Math.min(24, groupWidth * 0.26));
-  const gap = Math.max(4, Math.min(8, groupWidth * 0.12));
-
-  const yTicks = [0, maxAmount / 2, maxAmount];
-  const grid = yTicks
-    .map((amount) => {
-      const y = chartBottom - (amount / maxAmount) * (chartBottom - chartTop);
-      return `<g>
-        <line x1="${padLeft}" y1="${y}" x2="${width - padRight}" y2="${y}" stroke="#e2e8f0" stroke-width="1"></line>
-        <text class="chart-axis-label" x="${padLeft - 10}" y="${y + 4}" text-anchor="end">${escape(
-          axisCurrencyFormatter.format(amount),
-        )}</text>
-      </g>`;
-    })
-    .join('');
-
-  const bars = monthSummaries
-    .map((month, index) => {
-      const centerX = padLeft + groupWidth * index + groupWidth / 2;
-      const incomeHeight = (month.income / maxAmount) * (chartBottom - chartTop);
-      const expenseHeight = (month.spent / maxAmount) * (chartBottom - chartTop);
-      return `<g>
-        <rect x="${centerX - barWidth - gap / 2}" y="${chartBottom - incomeHeight}" width="${barWidth}" height="${incomeHeight}" rx="4" fill="#16a34a">
-          <title>${escape(reportMonthShort(month.month))} income ${formatCurrency(month.income)}</title>
-        </rect>
-        <rect x="${centerX + gap / 2}" y="${chartBottom - expenseHeight}" width="${barWidth}" height="${expenseHeight}" rx="4" fill="#dc2626">
-          <title>${escape(reportMonthShort(month.month))} expenses ${formatCurrency(month.spent)}</title>
-        </rect>
-        <text class="chart-label" x="${centerX}" y="${height - 8}" text-anchor="middle">${escape(reportMonthShort(month.month))}</text>
-      </g>`;
-    })
-    .join('');
-
-  return `<svg class="report-chart grouped-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Monthly income versus expenses">
-    ${grid}
-    <line x1="${padLeft}" y1="${chartBottom}" x2="${width - padRight}" y2="${chartBottom}" stroke="#94a3b8" stroke-width="1"></line>
-    ${bars}
-  </svg>`;
 }
 
 function categoryBreakdownChart(categories) {
-  const activeCategories = [...categories]
-    .filter((category) => category.amount > 0)
-    .sort((a, b) => b.amount - a.amount);
-
-  if (activeCategories.length === 0) {
-    return '<div class="chart-empty">No expenses recorded for this month.</div>';
-  }
-
-  const width = 720;
-  const rowHeight = 42;
-  const chartTop = 16;
-  const chartBottom = 20;
-  const chartHeight = chartTop + activeCategories.length * rowHeight + chartBottom;
-  const labelWidth = 140;
-  const amountWidth = 92;
-  const trackLeft = labelWidth + 12;
-  const trackWidth = width - trackLeft - amountWidth - 18;
-  const maxAmount = Math.max(...activeCategories.map((category) => category.amount));
-
-  const rows = activeCategories
-    .map((category, index) => {
-      const centerY = chartTop + index * rowHeight + rowHeight / 2;
-      const barWidth = (category.amount / maxAmount) * trackWidth;
-      return `<g>
-        <text class="chart-category-label" x="${labelWidth - 10}" y="${centerY + 4}" text-anchor="end">${escape(category.label)}</text>
-        <rect x="${trackLeft}" y="${centerY - 9}" width="${trackWidth}" height="18" rx="9" fill="#e8eef5"></rect>
-        <rect x="${trackLeft}" y="${centerY - 9}" width="${barWidth}" height="18" rx="9" fill="${escape(category.color)}">
-          <title>${escape(category.label)} ${formatCurrency(category.amount)}</title>
-        </rect>
-        <text class="chart-category-amount" x="${width - 12}" y="${centerY + 4}" text-anchor="end">${escape(formatCurrency(category.amount))}</text>
-      </g>`;
-    })
-    .join('');
-
-  return `<svg class="report-chart category-chart" viewBox="0 0 ${width} ${chartHeight}" role="img" aria-label="Expenses by category">
-    ${rows}
-  </svg>`;
+  return `<div class="report-chart category-chart">${svgDonut(categories)}</div>`;
 }
 
 function savingsTrendChart(monthSummaries) {
-  const width = 720;
-  const height = 260;
-  const padLeft = 50;
-  const padRight = 20;
-  const chartTop = 26;
-  const chartBottom = 220;
-  const plotWidth = width - padLeft - padRight;
-  const maxSavings = Math.max(1, ...monthSummaries.map((month) => month.savings));
-  const points = monthSummaries.map((month, index) => {
-    const x =
-      monthSummaries.length === 1
-        ? padLeft + plotWidth / 2
-        : padLeft + (index / (monthSummaries.length - 1)) * plotWidth;
-    const y = chartBottom - (month.savings / maxSavings) * (chartBottom - chartTop);
-    return { x, y, month };
-  });
-
-  const yTicks = [0, maxSavings / 2, maxSavings];
-  const grid = yTicks
-    .map((amount) => {
-      const y = chartBottom - (amount / maxSavings) * (chartBottom - chartTop);
-      return `<g>
-        <line x1="${padLeft}" y1="${y}" x2="${width - padRight}" y2="${y}" stroke="#e2e8f0" stroke-width="1"></line>
-        <text class="chart-axis-label" x="${padLeft - 10}" y="${y + 4}" text-anchor="end">${escape(
-          axisCurrencyFormatter.format(amount),
-        )}</text>
-      </g>`;
-    })
-    .join('');
-
-  const circles = points
-    .map(
-      (point) =>
-        `<circle cx="${point.x}" cy="${point.y}" r="5" fill="#0f766e" stroke="#ffffff" stroke-width="2">
-          <title>${escape(reportMonthShort(point.month.month))} ${formatCurrency(point.month.savings)}</title>
-        </circle>`,
-    )
-    .join('');
-
-  const labels = points
-    .map(
-      (point) =>
-        `<text class="chart-label" x="${point.x}" y="${height - 8}" text-anchor="middle">${escape(
-          reportMonthShort(point.month.month),
-        )}</text>`,
-    )
-    .join('');
-
-  const polyline = points.map((point) => `${point.x},${point.y}`).join(' ');
-
-  return `<svg class="report-chart savings-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Monthly savings trend">
-    ${grid}
-    <line x1="${padLeft}" y1="${chartBottom}" x2="${width - padRight}" y2="${chartBottom}" stroke="#94a3b8" stroke-width="1"></line>
-    <polyline points="${polyline}" fill="none" stroke="#0f766e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></polyline>
-    ${circles}
-    ${labels}
-  </svg>`;
+  return svgLine(
+    monthSummaries.map((month) => ({
+      label: reportMonthShort(month.month),
+      value: month.savings,
+    })),
+  );
 }
 
 function goalRing(goal) {
-  const percent = goal.target > 0 ? (goal.saved / goal.target) * 100 : 0;
-  const displayedPercent = Math.min(999, Math.round(percent));
-  const dash = Math.min(100, percent);
-
-  return `<svg class="goal-ring" viewBox="0 0 120 120" role="img" aria-label="${escape(
-    goal.name,
-  )} progress">
-    <circle class="goal-ring-track" cx="60" cy="60" r="48"></circle>
-    <circle class="goal-ring-progress" cx="60" cy="60" r="48" pathLength="100" stroke="${escape(
-      goal.color,
-    )}" stroke-dasharray="${dash} ${100 - dash}" stroke-dashoffset="0" transform="rotate(-90 60 60)"></circle>
-    <text class="goal-ring-value" x="60" y="56" text-anchor="middle">${displayedPercent}%</text>
-    <text class="goal-ring-label" x="60" y="74" text-anchor="middle">saved</text>
-  </svg>`;
+  const percentage = goal.target > 0 ? (goal.saved / goal.target) * 100 : 0;
+  return `<div class="goal-ring">${svgProgressRing(Math.min(100, percentage), 'saved')}</div>`;
 }
 
 export function reports(selectedMonth) {
@@ -805,7 +608,29 @@ export function goals() {
   `;
 }
 
+export function insights() {
+  setDocumentTitle('Insights');
+  const state = getState();
+  computeInsights(state);
+  return renderInsights(state);
+}
+
+export function bills() {
+  setDocumentTitle('Recurring bills');
+  const state = getState();
+  computeBills(state);
+  return renderBills(state);
+}
+
 export function notFound() {
+  const hash =
+    typeof location !== 'undefined' && location.hash ? location.hash.split('?')[0] : '';
+
+  if (hash === '#/insights') return insights();
+  if (hash === '#/bills') return bills();
+
   return `${pageHeader('Not found', 'Page not available', 'This address does not match a budget page.')}
-    <p><a class="text-link" href="#/dashboard">Return to the dashboard</a></p>`;
+    <p><a class="text-link" href="#/dashboard">Return to the dashboard</a></p>
+    <p><a class="text-link" href="#/insights">View spending insights</a></p>
+    <p><a class="text-link" href="#/bills">Manage recurring bills</a></p>`;
 }
