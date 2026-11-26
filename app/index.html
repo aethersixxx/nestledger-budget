@@ -3,13 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Weeknight Kitchen</title>
+<title>Dashboard | RumahKita Budget</title>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="main.js"></script>
 </head>
 <body>
-<header><a href="#/">Weeknight Kitchen</a></header>
-<main id="app"></main>
-<footer>Six recipes for busy evenings.</footer>
+  <header class="topbar">
+    <a class="brand" href="#/dashboard">RumahKita Budget</a>
+    <nav class="topnav" aria-label="Primary navigation">
+      <a class="nav-link" href="#/dashboard">Dashboard</a>
+      <a class="nav-link" href="#/transactions">Transactions</a>
+      <a class="nav-link" href="#/budget">Budget</a>
+      <a class="nav-link" href="#/reports">Reports</a>
+      <a class="nav-link" href="#/goals">Goals</a>
+    </nav>
+  </header>
+  <main id="app" class="page-shell" tabindex="-1"></main>
+  <nav class="bottomnav" aria-label="Primary navigation">
+    <a class="nav-link" href="#/dashboard" data-icon="●">Home</a>
+    <a class="nav-link" href="#/transactions" data-icon="⇄">Transactions</a>
+    <a class="nav-link" href="#/budget" data-icon="$">Budget</a>
+    <a class="nav-link" href="#/reports" data-icon="▥">Reports</a>
+    <a class="nav-link" href="#/goals" data-icon="◎">Goals</a>
+  </nav>
 </body>
 </html>
