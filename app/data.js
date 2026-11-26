@@ -68,7 +68,7 @@ const sanitizeTransaction = (transaction) => {
     type,
     category,
     amount,
-    note: typeof transaction.note === 'string' ? transaction.note : '',
+    note: typeof transaction.note === 'string' ? transaction.note.trim() : '',
   };
 };
 

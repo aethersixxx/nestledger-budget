@@ -73,8 +73,9 @@ const showToast = (message) => {
 };
 
 const setActiveLink = (hash) => {
+  const routeHash = hash.split('?')[0];
   document.querySelectorAll('.nav-link').forEach((link) => {
-    const isActive = link.getAttribute('href') === hash;
+    const isActive = link.getAttribute('href') === routeHash;
     link.classList.toggle('active', isActive);
     if (isActive) {
       link.setAttribute('aria-current', 'page');

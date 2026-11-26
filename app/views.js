@@ -131,7 +131,7 @@ export function dashboard() {
       </li>`,
     )
     .join('')
-    : '<li class="empty-state transaction-empty">No recent transactions yet.</li>';
+    : '<li class="empty-state transaction-empty">No recent transactions yet — add one below in “Quick add.”</li>';
 
   const legendItems = summary.byCategory.length
     ? summary.byCategory

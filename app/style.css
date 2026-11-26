@@ -1476,7 +1476,6 @@ td .category-dot {
   color: var(--negative);
 }
 
-.health-to-detail,
 .health-detail {
   margin-bottom: 14px;
   color: var(--muted);
